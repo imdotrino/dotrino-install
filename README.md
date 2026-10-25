@@ -151,7 +151,11 @@ que había que repetir el `curl` entero cada vez):
 - `npm install -g` con el prefijo en `~/.dotrino/npm`, **sin root**;
 - enlaces en **`~/.dotrino/bin`**, que es **lo único** que se mete al `PATH`: así la línea
   del rc no cambia aunque cambie lo de dentro. Si hubo que bajar Node, sus enlaces van
-  ahí también — si no, el `#!/usr/bin/env node` del comando se queda sin intérprete;
+  ahí también — si no, el `#!/usr/bin/env node` del comando se queda sin intérprete.
+  **En Windows no son enlaces sino reenviadores**, y no es un detalle de estilo: el shim que
+  escribe npm busca su script con `%~dp0\node_modules\…`, o sea relativo a donde está el
+  shim, así que una copia en `bin` apunta a un `bin\node_modules` que no existe y el comando
+  muere con `MODULE_NOT_FOUND`. Windows tampoco tiene enlaces simbólicos sin administrador;
 - una línea **idempotente** en `~/.bashrc` / `~/.zshrc` / `~/.profile` con marcadores
   `# >>> dotrino >>>`, y **se dice** qué archivo se tocó. En Windows, el `PATH` del
   usuario (sin administrador);

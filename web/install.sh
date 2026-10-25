@@ -42,7 +42,10 @@ if [ -z "$PKG" ]; then
 fi
 
 NODE_MIN=20
-NODE_VER="v20.18.1"                       # LTS embebido para el bootstrap sin root
+NODE_VER="v22.20.0"                       # LTS embebido para el bootstrap sin root.
+# No puede ser más viejo que lo que piden los paquetes que se instalan: con v20.18.1, npm
+# resolvía HACIA ATRÁS sin decir nada (`@dotrino/terminal-agent` pide `^20.19.0 ||
+# >=22.12.0`, y quedaba instalada una versión vieja). Misma constante en `install.ps1`.
 DOT_DIR="${DOTRINO_HOME:-$HOME/.dotrino}"
 BIN_DIR="$DOT_DIR/bin"                    # LO ÚNICO que se mete al PATH: así la línea
 NPM_PREFIX="$DOT_DIR/npm"                 # del rc no cambia aunque cambie lo de dentro

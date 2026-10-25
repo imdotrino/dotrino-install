@@ -40,14 +40,25 @@ if (-not $Pkg) {
 function Step($m) { Write-Host "  . $m" }
 
 $NodeMin = 20
-$NodeVer = 'v20.18.1'
+# El Node del bootstrap no puede ser más viejo que lo que piden los paquetes que se instalan:
+# con v20.18.1 npm resolvía HACIA ATRÁS sin decir nada (`@dotrino/terminal-agent` pide
+# `^20.19.0 || >=22.12.0`, y plantaba la 0.47.3 en vez de la 0.49.2). Misma constante en
+# `install.sh`: si se sube aquí, se sube allí.
+$NodeVer = 'v22.20.0'
 $DotDir = if ($env:DOTRINO_HOME) { $env:DOTRINO_HOME } else { Join-Path $env:USERPROFILE '.dotrino' }
 $BinDir = Join-Path $DotDir 'bin'          # lo ÚNICO que entra al PATH
 $NpmPrefix = Join-Path $DotDir 'npm'
 
+# NADA de comillas DOBLES en lo que se le pasa a un .exe: PowerShell no las escapa al armar
+# la línea de comandos, así que `split(".")` le llegaba a node como `split(.)`, se caía, y el
+# `catch` contestaba «aquí no hay Node» — con Node 24 delante. El instalador se bajaba 25 MB
+# para nada y encima estrenaba un Node más viejo que el de la máquina. El partido se hace aquí.
 function Test-NodeOk {
-  try { return ([int](& node -p 'process.versions.node.split(".")[0]' 2>$null) -ge $NodeMin) }
-  catch { return $false }
+  try {
+    $v = (& node -p 'process.versions.node' 2>$null | Select-Object -First 1)
+    if (-not $v) { return $false }
+    return ([int](($v -split '\.')[0]) -ge $NodeMin)
+  } catch { return $false }
 }
 
 Write-Host "Dotrino installer - $Pkg"
@@ -141,32 +152,50 @@ if ($scriptsFlag) { & npm.cmd install -g --prefix "$NpmPrefix" $scriptsFlag $Pkg
 else { & npm.cmd install -g --prefix "$NpmPrefix" $Pkg }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# El nombre del comando lo dice el paquete, no lo adivinamos.
-$reader = @'
-const { join } = require("node:path")
-const fs = require("node:fs")
-const dir = join(process.argv[1], "node_modules", process.argv[2])
-const pkg = JSON.parse(fs.readFileSync(join(dir, "package.json"), "utf8"))
-const bin = pkg.bin
-const names = typeof bin === "string" ? [pkg.name.split("/").pop()] : Object.keys(bin || {})
-process.stdout.write(names.join("\n"))
-'@
+# El nombre del comando lo dice el paquete, no lo adivinamos — y lo lee PowerShell, igual
+# que en la rama de arriba. Esto iba por `node -e` con un script lleno de comillas dobles,
+# que es el mismo agujero que `Test-NodeOk`: node recibía `require(node:path)`, se caía, y el
+# instalador terminaba con «declares no command» tras haber instalado bien. Sin node en medio
+# no hay comillas que perder, y de paso sale la versión que quedó.
+$manifest = Join-Path $NpmPrefix "node_modules\$PkgName\package.json"
 $bins = @()
-try { $bins = (& node -e $reader $NpmPrefix $PkgName) -split "`n" | Where-Object { $_ } } catch {}
+$installed = $null
+try {
+  $pj = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+  $installed = $pj.version
+  $bins = if ($pj.bin -is [string]) { @(($pj.name -split '/')[-1]) } else { @($pj.bin.PSObject.Properties.Name) }
+  $bins = $bins | Where-Object { $_ }
+} catch {
+  Write-Host "installed, but $PkgName's package.json cannot be read back from $NpmPrefix : $($_.Exception.Message)"
+  exit 1
+}
 
 if (-not $bins) {
   Write-Host "installed, but $PkgName declares no command. Nothing to put in the PATH."
   exit 0
 }
 
-# En Windows npm deja los shims (.cmd/.ps1) en la RAÍZ del prefijo; se copian al único
-# directorio que va al PATH. Si bajamos Node, entra también aquí: si no, el shim no
-# encuentra intérprete.
-Step "copying $($bins -join ' ') into $BinDir"
+# En Windows npm deja los shims (.cmd/.ps1) en la RAÍZ del prefijo, y hay que llevarlos al
+# único directorio que va al PATH. NO se pueden COPIAR: el shim de npm busca el script con
+# `%~dp0\node_modules\…`, o sea relativo a DONDE ESTÁ, así que la copia en `bin` apunta a un
+# `bin\node_modules` que no existe y el comando muere con MODULE_NOT_FOUND. (En `install.sh`
+# no pasa porque allí se hace `ln -sf` y un enlace a un enlace resuelve al destino real;
+# Windows no tiene enlaces sin administrador.) Se escribe un REENVIADOR por extensión, con la
+# ruta relativa a `bin` para que mover `~/.dotrino` entero siga funcionando.
+Step "pointing $($bins -join ' ') from $BinDir at the install"
 foreach ($b in $bins) {
-  foreach ($ext in @('', '.cmd', '.ps1')) {
-    $src = Join-Path $NpmPrefix "$b$ext"
-    if (Test-Path $src) { Copy-Item $src (Join-Path $BinDir "$b$ext") -Force }
+  if (Test-Path (Join-Path $NpmPrefix "$b.cmd")) {
+    Set-Content -LiteralPath (Join-Path $BinDir "$b.cmd") -Encoding ASCII -Value @(
+      '@ECHO OFF', "`"%~dp0..\npm\$b.cmd`" %*")
+  }
+  if (Test-Path (Join-Path $NpmPrefix "$b.ps1")) {
+    Set-Content -LiteralPath (Join-Path $BinDir "$b.ps1") -Encoding UTF8 -Value @(
+      "& `"`$PSScriptRoot\..\npm\$b.ps1`" @args", 'exit $LASTEXITCODE')
+  }
+  # El de sin extensión es para Git Bash / MSYS, que no mira los `.cmd`.
+  if (Test-Path (Join-Path $NpmPrefix $b)) {
+    Set-Content -LiteralPath (Join-Path $BinDir $b) -Encoding ASCII -Value @(
+      '#!/bin/sh', "exec `"`$(dirname `"`$0`")/../npm/$b`" `"`$@`"")
   }
 }
 if ($NodeDir -and (Test-Path $NodeDir)) {
@@ -190,7 +219,9 @@ if (-not $NoPath) {
 }
 
 Write-Host ''
-Write-Host "Installed: $($bins -join ' ')"
+# QUÉ versión quedó, no solo que quedó algo: npm resuelve hacia atrás en silencio cuando el
+# Node de la máquina no llega a lo que pide el paquete, y así es como esto pasó desapercibido.
+Write-Host "Installed: $PkgName$(if ($installed) { " $installed" }) - command: $($bins -join ' ')"
 if ($added) {
   Write-Host "Added to your user PATH. A NEW window will find it. In this one:"
   Write-Host "  `$env:Path = `"$BinDir;`$env:Path`""
