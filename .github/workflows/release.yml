@@ -37,6 +37,8 @@ jobs:
 
       - run: npm i -g npm@latest
       - run: npm ci
+      # Tipos estrictos (tsc --noEmit) antes de publicar.
+      - run: npm run type-check
       # El smoke abre el botón en un Chromium de verdad.
       - run: npx playwright install --with-deps chromium
 

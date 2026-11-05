@@ -28,10 +28,16 @@ import {
   onInstallStateChange
 } from './index.js'
 
+/**
+ * Composable Vue 3: estado de instalación reactivo y la acción de instalar.
+ *
+ * @returns {import('./vue.js').UseInstall}
+ */
 export function useInstall () {
   const canInstall = ref(false)
   const isInstalled = ref(false)
   const native = ref(false)
+  /** @type {(() => void) | null} */
   let unsub = null
 
   const sync = () => {

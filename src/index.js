@@ -39,8 +39,10 @@ const HOME_DEFAULT = 'https://dotrino.com'
    código de la app leen de aquí y se suscriben a los cambios.
    ──────────────────────────────────────────────────────────────────────────── */
 
+/** @type {BeforeInstallPromptEvent | null} */
 let _deferred = null      // el BeforeInstallPromptEvent diferido (o null)
 let _installed = false    // se marcó appinstalled en esta sesión
+/** @type {Set<() => void>} */
 const _subs = new Set()   // suscriptores a cambios de estado (re-render)
 
 function _emit () {
@@ -49,10 +51,11 @@ function _emit () {
   }
 }
 
+/** @param {Event} e  un BeforeInstallPromptEvent */
 function _onBIP (e) {
   // Evita que el navegador muestre su mini-infobar; nosotros decidimos cuándo.
   try { e.preventDefault() } catch (_) {}
-  _deferred = e
+  _deferred = /** @type {BeforeInstallPromptEvent} */ (e)
   _emit()
 }
 
@@ -69,7 +72,11 @@ if (typeof window !== 'undefined') {
   } catch (_) {}
 }
 
-/** ¿La app ya corre como instalada (standalone) o se instaló en esta sesión? */
+/**
+ * ¿La app ya corre como instalada (standalone) o se instaló en esta sesión?
+ *
+ * @returns {boolean}
+ */
 export function isAppInstalled () {
   if (_installed) return true
   try {
@@ -83,7 +90,11 @@ export function isAppInstalled () {
   return false
 }
 
-/** Detección de iOS/iPadOS (incluye el iPad que se hace pasar por Mac). */
+/**
+ * Detección de iOS/iPadOS (incluye el iPad que se hace pasar por Mac).
+ *
+ * @returns {boolean}
+ */
 export function isIOS () {
   try {
     const ua = navigator.userAgent || ''
@@ -94,7 +105,11 @@ export function isIOS () {
   return false
 }
 
-/** Detección de Android. */
+/**
+ * Detección de Android.
+ *
+ * @returns {boolean}
+ */
 export function isAndroid () {
   try { return /Android/i.test(navigator.userAgent || '') } catch (_) { return false }
 }
@@ -104,6 +119,9 @@ export function isAndroid () {
  * (Chrome Android; requiere `related_applications` en el manifest para matchear por
  * Play). `packageId` opcional para exigir una en concreto (p.ej. 'com.dotrino.wallet').
  * Devuelve false si la API no existe (otros navegadores) o ante cualquier error.
+ *
+ * @param {string|null} [packageId]
+ * @returns {Promise<boolean>}
  */
 export async function isRelatedAppInstalled (packageId) {
   try {
@@ -118,13 +136,19 @@ export async function isRelatedAppInstalled (packageId) {
 /**
  * ¿Tiene sentido ofrecer instalar? true si hay prompt nativo disponible, o si es
  * iOS (instalable a mano vía Compartir), siempre que NO esté ya instalada.
+ *
+ * @returns {boolean}
  */
 export function canInstall () {
   if (isAppInstalled()) return false
   return !!_deferred || isIOS()
 }
 
-/** ¿Hay un prompt nativo (Chromium) listo para dispararse sin instrucciones? */
+/**
+ * ¿Hay un prompt nativo (Chromium) listo para dispararse sin instrucciones?
+ *
+ * @returns {boolean}
+ */
 export function hasNativePrompt () {
   return !!_deferred
 }
@@ -132,6 +156,9 @@ export function hasNativePrompt () {
 /**
  * Suscribe un callback a los cambios de estado de instalación
  * (llega prompt, se instala, etc.). Devuelve la función para desuscribir.
+ *
+ * @param {() => void} fn
+ * @returns {() => boolean}
  */
 export function onInstallStateChange (fn) {
   _subs.add(fn)
@@ -193,6 +220,10 @@ const I18N = {
   }
 }
 
+/**
+ * @param {string|null} attr
+ * @returns {'es'|'en'}
+ */
 function resolveLang (attr) {
   const a = (attr || '').toLowerCase()
   if (a === 'es' || a === 'en') return a
@@ -310,6 +341,7 @@ const STYLE = `
   .card .ok:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 `
 
+/** El botón de instalar (`<dotrino-install>`); atributos y eventos en index.d.ts. */
 class DotrinoInstall extends HTMLElement {
   static get observedAttributes () { return ['lang', 'label', 'icon', 'android-apk', 'android-package', 'android-label'] }
 
@@ -317,6 +349,7 @@ class DotrinoInstall extends HTMLElement {
     super()
     this.attachShadow({ mode: 'open' })
     this._modalOpen = false
+    /** @type {(() => void) | null} */
     this._unsub = null
     this._twaInstalled = false
     this._onState = this._render.bind(this)
@@ -353,8 +386,9 @@ class DotrinoInstall extends HTMLElement {
     const show = androidMode ? !this._twaInstalled : canInstall()
     // Oculta el host por completo cuando no hay nada que ofrecer (no ocupa espacio).
     this.hidden = !show
+    const root = /** @type {ShadowRoot} */ (this.shadowRoot)   // attached in the constructor
     if (!show && !this._modalOpen) {
-      this.shadowRoot.innerHTML = ''
+      root.innerHTML = ''
       return
     }
 
@@ -372,19 +406,23 @@ class DotrinoInstall extends HTMLElement {
 
     if (this._modalOpen) html += this._modalHTML(lang)
 
-    this.shadowRoot.innerHTML = html
-    const btn = this.shadowRoot.querySelector('button.trigger')
+    root.innerHTML = html
+    const btn = root.querySelector('button.trigger')
     if (btn) btn.addEventListener('click', () => this._activate())
 
     if (this._modalOpen) {
       const close = () => this._closeModal()
-      const backdrop = this.shadowRoot.querySelector('.backdrop')
-      const okBtn = this.shadowRoot.querySelector('.ok')
+      const backdrop = root.querySelector('.backdrop')
+      const okBtn = root.querySelector('.ok')
       if (backdrop) backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close() })
       if (okBtn) okBtn.addEventListener('click', close)
     }
   }
 
+  /**
+   * @param {'es'|'en'} lang
+   * @returns {string}
+   */
   _modalHTML (lang) {
     const t = I18N[lang]
     let steps
@@ -436,11 +474,16 @@ class DotrinoInstall extends HTMLElement {
     this._render()
   }
 
+  /** @param {KeyboardEvent} e */
   _onKey (e) {
     if (e.key === 'Escape') this._closeModal()
   }
 
-  /** Dispara la instalación desde JS de la app (igual que el click). */
+  /**
+   * Dispara la instalación desde JS de la app (igual que el click).
+   *
+   * @returns {Promise<void>}
+   */
   install () { return this._activate() }
 }
 

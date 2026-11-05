@@ -1,6 +1,6 @@
 {
   "name": "@dotrino/install",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Botón de \"Instalar app\" (PWA) unificado del ecosistema Dotrino: Web Component <dotrino-install> que captura beforeinstallprompt temprano, maneja iOS con un modal de instrucciones (sin alert) y se oculta si ya está instalada. Vue o vanilla. Sin JS de terceros ni cookies, bilingüe es/en.",
   "type": "module",
   "main": "src/index.js",
@@ -51,8 +51,9 @@
     "url": "git+https://github.com/imdotrino/dotrino-install.git"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^22.20.1",
     "playwright": "1.60.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vue": "^3.5.25"
   }
 }
