@@ -21,7 +21,8 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # Fijo en 24.04: Playwright 1.60 no trae Chromium para ubuntu-latest (26.04) y el smoke lo necesita.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
