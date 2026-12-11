@@ -100,6 +100,8 @@ if ($RunOnce) {
 # binario nativo que se elige en su `postinstall`. Con --ignore-scripts quedaría
 # instalado y roto, que es peor que no instalarlo.
 $scriptsFlag = if ($IgnoreScripts) { '--ignore-scripts' } else { $null }
+# Los @dotrino/* salen del registro de Dotrino (el espejo de la forja), no de npmjs (2026-12-10).
+$dotrinoRegistry = '--@dotrino:registry=https://dotrino-deps.s3.amazonaws.com/npm/'
 
 # El nombre del paquete sin la versión (`@dotrino/x@1.2.3` -> `@dotrino/x`).
 $PkgName = $Pkg -replace '(.)@[^@/]*$', '$1'
@@ -130,7 +132,7 @@ if ($HadNode) {
   }
 }
 if ($InstallGlobal) {
-  if ($scriptsFlag) { & npm.cmd install -g $scriptsFlag $Pkg } else { & npm.cmd install -g $Pkg }
+  if ($scriptsFlag) { & npm.cmd install -g $dotrinoRegistry $scriptsFlag $Pkg } else { & npm.cmd install -g $dotrinoRegistry $Pkg }
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   Write-Host ''
   Write-Host "Updated $PkgName in $gPrefix. Nothing was added under $DotDir and your PATH was left untouched."
@@ -148,8 +150,8 @@ New-Item -ItemType Directory -Force -Path $BinDir, $NpmPrefix | Out-Null
 # npm SIN silenciar: la instalación puede tardar bastante la primera vez y una ventana sin
 # una sola línea se lee como un cuelgue.
 Step "installing $Pkg into $DotDir (no admin) - the first time this can take a minute"
-if ($scriptsFlag) { & npm.cmd install -g --prefix "$NpmPrefix" $scriptsFlag $Pkg }
-else { & npm.cmd install -g --prefix "$NpmPrefix" $Pkg }
+if ($scriptsFlag) { & npm.cmd install -g --prefix "$NpmPrefix" $dotrinoRegistry $scriptsFlag $Pkg }
+else { & npm.cmd install -g --prefix "$NpmPrefix" $dotrinoRegistry $Pkg }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # El nombre del comando lo dice el paquete, no lo adivinamos — y lo lee PowerShell, igual

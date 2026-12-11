@@ -141,6 +141,9 @@ fi
 # traen binario nativo que se elige en el `postinstall` (el PTY del agente de terminal).
 # Con `--ignore-scripts` quedaría instalado y roto, que es peor que no instalarlo.
 SCRIPTS_FLAG=''
+# Los @dotrino/* salen del registro de Dotrino (el espejo de la forja), no de npmjs: npm ya no se
+# usa (2026-12-10). Lo demás (dependencias de terceros) sigue saliendo de npmjs.
+DOTRINO_REGISTRY='--@dotrino:registry=https://dotrino-deps.s3.amazonaws.com/npm/'
 if [ "$IGNORE_SCRIPTS" = 1 ]; then SCRIPTS_FLAG='--ignore-scripts'; fi
 
 # El nombre del paquete sin la versión (`@dotrino/x@1.2.3` → `@dotrino/x`).
@@ -181,7 +184,7 @@ fi
 # npm SIN silenciar: la instalación puede tardar bastante la primera vez y un minuto sin
 # una sola línea se lee como un cuelgue. Mejor ver el ruido de npm que dudar.
 if [ "$INSTALL_PREFIX" != "$NPM_PREFIX" ]; then
-  npm install -g $SCRIPTS_FLAG "$PKG" < "$STDIN_SRC"
+  npm install -g "$DOTRINO_REGISTRY" $SCRIPTS_FLAG "$PKG" < "$STDIN_SRC"
   log ""
   log "Updated $PKG_NAME in $INSTALL_PREFIX. Nothing was added under $DOT_DIR and your PATH was left untouched."
   log "To update it later, run this same command again."
@@ -197,7 +200,7 @@ if [ "$INSTALL_PREFIX" != "$NPM_PREFIX" ]; then
 fi
 mkdir -p "$BIN_DIR" "$NPM_PREFIX"
 step "installing $PKG into $DOT_DIR (no root) — the first time this can take a minute"
-npm install -g --prefix "$NPM_PREFIX" $SCRIPTS_FLAG "$PKG" < "$STDIN_SRC"
+npm install -g --prefix "$NPM_PREFIX" "$DOTRINO_REGISTRY" $SCRIPTS_FLAG "$PKG" < "$STDIN_SRC"
 
 # El nombre del comando lo dice el paquete, no lo adivinamos: así esto vale para
 # cualquier pieza del ecosistema sin cablear nada.
