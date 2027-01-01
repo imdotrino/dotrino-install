@@ -137,7 +137,8 @@ const { canInstall, isInstalled, install } = useInstall()
 ## El instalador universal (`web/install.sh`, `web/install.ps1`)
 
 Servido en **[install.dotrino.com](https://install.dotrino.com/)**. Pone a andar cualquier
-pieza del ecosistema publicada en npm:
+pieza del ecosistema. Los `@dotrino/*` salen del registro de Dotrino (el espejo de la forja), no
+de npmjs, también con `--run-once`:
 
 ```sh
 curl -fsSL https://install.dotrino.com/install.sh | sh -s -- @dotrino/inspector
@@ -160,7 +161,7 @@ que había que repetir el `curl` entero cada vez):
   `# >>> dotrino >>>`, y **se dice** qué archivo se tocó. En Windows, el `PATH` del
   usuario (sin administrador);
 - el **nombre del comando sale del `bin` del `package.json`** del paquete: vale para
-  cualquier pieza sin cablear nada;
+  cualquier pieza sin cablear nada. Si ese archivo no se puede leer, lo dice y termina con error;
 - **si el paquete ya está instalado con el npm del sistema, se actualiza esa copia** y no
   se crea otra en `~/.dotrino` (desde 2026-10-13). Dos copias dejan dos versiones del
   mismo comando: `~/.dotrino/bin` va delante en el `PATH`, y quien actualice con
@@ -200,10 +201,29 @@ Banderas (van **antes** del paquete):
 
 Desinstalar: borrar `~/.dotrino` y quitar el bloque `# >>> dotrino >>>` del rc.
 
+### La página (`web/`)
+
+Se construye con Vite a `web/dist/`, que es lo que publica la forja (`dotrino.dist` del
+`package.json`). El tema, el topbar y el almacén van empaquetados desde el espejo, en la versión
+exacta del `package.json`: para subirlos, se cambia ahí y se vuelve a construir. `install.sh`,
+`install.ps1`, los iconos y los archivos de SEO se copian tal cual a la raíz del sitio; uno nuevo se
+añade a `STATIC_FILES` en `web/vite.config.js`. El comando de npm que enseña sale de
+`installCommand` de `@dotrino/update` al construir.
+
+```sh
+npm run build         # → web/dist
+npx vite web          # para desarrollar
+```
+
 ## Test
 
 ```sh
-npm test   # Playwright contra Chromium: prompt nativo, appinstalled y rama iOS
+npm test              # todo lo de abajo; necesita el Chromium de Playwright
+node test/smoke.mjs                  # el botón: prompt nativo, appinstalled y rama iOS
+node --test test/web-build.test.mjs  # lo que se publica en install.dotrino.com
+node --test test/install-commands.test.mjs  # los instaladores con paquetes inventados y un registro
+                                     # local; install.ps1 solo se ejecuta en Windows
+node test/web-page.mjs [carpeta]     # la página en es/en, a 360 px y en escritorio (y capturas)
 ```
 
 ## Licencia

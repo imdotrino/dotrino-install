@@ -116,6 +116,62 @@ const ok = (k) => { results[k] = '✓' }
   const modalClosed = await page.evaluate(() => !document.querySelector('#btn').shadowRoot.querySelector('.backdrop'))
   modalClosed ? ok('ios-modal-closes') : fail('ios-modal-closes', 'the modal should close')
 
+  // Escape: solo se marca (defaultPrevented) cuando cierra algo propio.
+  await page.evaluate(() => {
+    // En `window`, como @dotrino/nav: corre después del listener del componente (en `document`).
+    window.seen = []
+    window.addEventListener('keydown', (e) => window.seen.push(e.defaultPrevented))
+    // Cuenta los listeners de keydown vivos en `document`.
+    const live = new Set()
+    const add = document.addEventListener.bind(document)
+    const remove = document.removeEventListener.bind(document)
+    document.addEventListener = (type, fn, o) => { if (type === 'keydown') live.add(fn); add(type, fn, o) }
+    document.removeEventListener = (type, fn, o) => { if (type === 'keydown') live.delete(fn); remove(type, fn, o) }
+    window.listeners = () => live.size
+  })
+  const state = () => page.evaluate(() => ({
+    open: !!document.querySelector('#btn').shadowRoot.querySelector('.backdrop'),
+    marked: window.seen.at(-1),
+    listeners: window.listeners()
+  }))
+  const openModal = () => page.evaluate(() => document.querySelector('#btn').shadowRoot.querySelector('button.trigger').click())
+  const send = (init, prevented) => page.evaluate(([init, prevented]) => {
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init })
+    if (prevented) e.preventDefault()
+    document.body.dispatchEvent(e)
+  }, [init, prevented])
+  const expect = async (name, want) => {
+    const got = await state()
+    JSON.stringify(got) === JSON.stringify(want) ? ok(name) : fail(name, JSON.stringify(got))
+  }
+
+  await page.keyboard.press('Escape')
+  await expect('esc-closed-passes-through', { open: false, marked: false, listeners: 0 })
+
+  await openModal()
+  await send({ isComposing: true })
+  await expect('esc-ignored-while-composing', { open: true, marked: false, listeners: 1 })
+  await send({}, true)
+  await expect('esc-ignored-if-default-prevented', { open: true, marked: true, listeners: 1 })
+  await page.keyboard.press('Escape')
+  await expect('esc-open-closes-and-marks', { open: false, marked: true, listeners: 0 })
+  await page.keyboard.press('Escape')
+  await expect('esc-after-close-passes-through', { open: false, marked: false, listeners: 0 })
+
+  await openModal()
+  await page.evaluate(() => { window.detached = document.querySelector('#btn'); window.detached.remove() })
+  const afterRemove = await page.evaluate(() => window.listeners())
+  afterRemove === 0 ? ok('esc-listener-removed-on-disconnect') : fail('esc-listener-removed-on-disconnect', String(afterRemove))
+  await page.evaluate(() => document.body.append(window.detached))
+  await page.keyboard.press('Escape')
+  await expect('esc-works-after-reconnect', { open: false, marked: true, listeners: 0 })
+
+  // Host oculto con el modal pendiente: no se ve nada, el Escape pasa.
+  await openModal()
+  await page.evaluate(() => window.fakeInstalled())
+  await page.keyboard.press('Escape')
+  await expect('esc-hidden-host-passes-through', { open: true, marked: false, listeners: 1 })
+
   if (errors.length) fail('no-page-errors-ios', errors.join(' | '))
   else ok('no-page-errors-ios')
   await ctx.close()

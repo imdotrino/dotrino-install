@@ -87,10 +87,13 @@ if ($Pkg -match ':') {
   exit 2
 }
 
+# Los @dotrino/* salen del registro de Dotrino (el espejo de la forja), no de npmjs (2026-12-10).
+$dotrinoRegistry = '--@dotrino:registry=https://dotrino-deps.s3.amazonaws.com/npm/'
+
 # ── Lo de antes: correr y no dejar nada ─────────────────────────────────────────────
 if ($RunOnce) {
-  Write-Host "-> npx -y $Pkg $($Rest -join ' ')"
-  & npx.cmd -y $Pkg @Rest
+  Write-Host "-> npx -y $dotrinoRegistry $Pkg $($Rest -join ' ')"
+  & npx.cmd -y $dotrinoRegistry $Pkg @Rest
   exit $LASTEXITCODE
 }
 
@@ -100,11 +103,30 @@ if ($RunOnce) {
 # binario nativo que se elige en su `postinstall`. Con --ignore-scripts quedaría
 # instalado y roto, que es peor que no instalarlo.
 $scriptsFlag = if ($IgnoreScripts) { '--ignore-scripts' } else { $null }
-# Los @dotrino/* salen del registro de Dotrino (el espejo de la forja), no de npmjs (2026-12-10).
-$dotrinoRegistry = '--@dotrino:registry=https://dotrino-deps.s3.amazonaws.com/npm/'
 
 # El nombre del paquete sin la versión (`@dotrino/x@1.2.3` -> `@dotrino/x`).
 $PkgName = $Pkg -replace '(.)@[^@/]*$', '$1'
+
+# La versión y los comandos que deja el paquete. $Root es la carpeta `node_modules` donde quedó.
+# El nombre del comando lo dice el paquete, no lo adivinamos, y lo lee PowerShell: esto iba por
+# `node -e` con un script lleno de comillas dobles, que es el mismo agujero que `Test-NodeOk`:
+# node recibía `require(node:path)`, se caía, y el instalador terminaba con «declares no command»
+# tras haber instalado bien. Un package.json que no se puede leer NO es «no declara ninguno»: se
+# dice y se sale con error. Misma regla en `install.sh` (package_bins).
+#
+# `Bins` va SIEMPRE dentro de @(): una lista de un solo elemento que sale de una tubería se queda
+# en el texto suelto, y entonces `[0]` da la primera LETRA del comando.
+function Read-Package($Root) {
+  try {
+    $pj = Get-Content -LiteralPath (Join-Path $Root "$PkgName\package.json") -Raw | ConvertFrom-Json
+    if (-not $pj) { throw 'the file is empty' }
+    $names = if ($pj.bin -is [string]) { ($pj.name -split '/')[-1] } else { $pj.bin.PSObject.Properties.Name }
+    return [pscustomobject]@{ Version = $pj.version; Bins = @($names | Where-Object { $_ }) }
+  } catch {
+    Write-Host "installed, but the package.json of $PkgName cannot be read back from ${Root}: $($_.Exception.Message)"
+    exit 1
+  }
+}
 
 # ¿YA ESTÁ INSTALADO EN OTRO SITIO? Igual que en install.sh: el npm del PATH puede tener el
 # paquete en SU carpeta global, y una segunda copia aquí deja dos versiones del mismo
@@ -138,8 +160,7 @@ if ($InstallGlobal) {
   Write-Host "Updated $PkgName in $gPrefix. Nothing was added under $DotDir and your PATH was left untouched."
   Write-Host 'To update it later, run this same command again.'
   if (-not $Rest -or $Rest.Count -eq 0) { exit 0 }
-  $bin = (Get-Content (Join-Path $gRoot "$PkgName\package.json") -Raw | ConvertFrom-Json).bin
-  $first = if ($bin -is [string]) { ($PkgName -split '/')[-1] } else { ($bin.PSObject.Properties | Select-Object -First 1).Name }
+  $first = (Read-Package $gRoot).Bins | Select-Object -First 1
   if (-not $first) { exit 0 }
   Write-Host "-> $first $($Rest -join ' ')"
   & (Join-Path $gPrefix "$first.cmd") @Rest
@@ -154,24 +175,9 @@ if ($scriptsFlag) { & npm.cmd install -g --prefix "$NpmPrefix" $dotrinoRegistry 
 else { & npm.cmd install -g --prefix "$NpmPrefix" $dotrinoRegistry $Pkg }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# El nombre del comando lo dice el paquete, no lo adivinamos — y lo lee PowerShell, igual
-# que en la rama de arriba. Esto iba por `node -e` con un script lleno de comillas dobles,
-# que es el mismo agujero que `Test-NodeOk`: node recibía `require(node:path)`, se caía, y el
-# instalador terminaba con «declares no command» tras haber instalado bien. Sin node en medio
-# no hay comillas que perder, y de paso sale la versión que quedó.
-$manifest = Join-Path $NpmPrefix "node_modules\$PkgName\package.json"
-$bins = @()
-$installed = $null
-try {
-  $pj = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
-  $installed = $pj.version
-  $bins = if ($pj.bin -is [string]) { @(($pj.name -split '/')[-1]) } else { @($pj.bin.PSObject.Properties.Name) }
-  $bins = $bins | Where-Object { $_ }
-} catch {
-  Write-Host "installed, but $PkgName's package.json cannot be read back from $NpmPrefix : $($_.Exception.Message)"
-  exit 1
-}
-
+$package = Read-Package (Join-Path $NpmPrefix 'node_modules')
+$installed = $package.Version
+$bins = $package.Bins
 if (-not $bins) {
   Write-Host "installed, but $PkgName declares no command. Nothing to put in the PATH."
   exit 0

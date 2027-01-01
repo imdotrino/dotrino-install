@@ -20,6 +20,7 @@
   },
   "include": [
     "src/**/*.js",
+    "web/vite.config.js",
     "types/**/*.d.ts"
   ],
   "exclude": [

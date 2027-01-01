@@ -127,10 +127,14 @@ fi
 # (CI, cron), /dev/null: nunca el pipe, que es el script.
 if [ -t 1 ] && { : < /dev/tty; } 2>/dev/null; then STDIN_SRC=/dev/tty; else STDIN_SRC=/dev/null; fi
 
+# Los @dotrino/* salen del registro de Dotrino (el espejo de la forja), no de npmjs: npm ya no se
+# usa (2026-12-10). Lo demás (dependencias de terceros) sigue saliendo de npmjs.
+DOTRINO_REGISTRY='--@dotrino:registry=https://dotrino-deps.s3.amazonaws.com/npm/'
+
 # ── Lo de antes: correr y no dejar nada ─────────────────────────────────────────────
 if [ "$RUN_ONCE" = 1 ]; then
-  log "→ npx -y $PKG $*"
-  exec npx -y "$PKG" "$@" < "$STDIN_SRC"
+  log "→ npx -y $DOTRINO_REGISTRY $PKG $*"
+  exec npx -y "$DOTRINO_REGISTRY" "$PKG" "$@" < "$STDIN_SRC"
 fi
 
 # ── Instalar de verdad ──────────────────────────────────────────────────────────────
@@ -141,13 +145,28 @@ fi
 # traen binario nativo que se elige en el `postinstall` (el PTY del agente de terminal).
 # Con `--ignore-scripts` quedaría instalado y roto, que es peor que no instalarlo.
 SCRIPTS_FLAG=''
-# Los @dotrino/* salen del registro de Dotrino (el espejo de la forja), no de npmjs: npm ya no se
-# usa (2026-12-10). Lo demás (dependencias de terceros) sigue saliendo de npmjs.
-DOTRINO_REGISTRY='--@dotrino:registry=https://dotrino-deps.s3.amazonaws.com/npm/'
 if [ "$IGNORE_SCRIPTS" = 1 ]; then SCRIPTS_FLAG='--ignore-scripts'; fi
 
 # El nombre del paquete sin la versión (`@dotrino/x@1.2.3` → `@dotrino/x`).
 PKG_NAME=$(printf '%s' "$PKG" | sed 's/\(.\)@[^@/]*$/\1/')
+
+# Los comandos que deja el paquete, uno por línea; nada si no declara ninguno. $1 es la carpeta
+# `node_modules` donde quedó. El nombre lo dice el paquete, no lo adivinamos: así esto vale para
+# cualquier pieza del ecosistema sin cablear nada. Un package.json que no se puede leer NO es «no
+# declara ninguno»: se dice y se sale con error. Misma regla en `install.ps1` (Read-Package).
+package_bins() {
+  node -e '
+    const [, dir, name] = process.argv
+    try {
+      const pkg = require(require("node:path").resolve(dir, name, "package.json"))
+      const names = typeof pkg.bin === "string" ? [pkg.name.split("/").pop()] : Object.keys(pkg.bin || {})
+      process.stdout.write(names.join("\n"))
+    } catch (e) {
+      console.error("installed, but the package.json of " + name + " cannot be read back from " + dir + ": " + e.message.split("\n")[0])
+      process.exit(1)
+    }
+  ' "$1" "$PKG_NAME"
+}
 
 # ¿YA ESTÁ INSTALADO EN OTRO SITIO? El npm que hay en el PATH (nvm, Homebrew, el del
 # sistema) puede tener el paquete en SU carpeta global, puesto con `npm install -g`. Una
@@ -189,11 +208,8 @@ if [ "$INSTALL_PREFIX" != "$NPM_PREFIX" ]; then
   log "Updated $PKG_NAME in $INSTALL_PREFIX. Nothing was added under $DOT_DIR and your PATH was left untouched."
   log "To update it later, run this same command again."
   if [ "$#" -eq 0 ]; then exit 0; fi
-  FIRST=$(node -e '
-    const pkg = require(require("node:path").join(process.argv[1], process.argv[2], "package.json"))
-    const bin = pkg.bin
-    process.stdout.write(typeof bin === "string" ? pkg.name.split("/").pop() : Object.keys(bin || {})[0] || "")
-  ' "$g_root" "$PKG_NAME")
+  BINS=$(package_bins "$g_root") || exit 1
+  FIRST=$(printf '%s' "$BINS" | head -n1)
   [ -n "$FIRST" ] || exit 0
   log "→ $FIRST $*"
   exec "$(npm prefix -g)/bin/$FIRST" "$@" < "$STDIN_SRC"
@@ -202,18 +218,7 @@ mkdir -p "$BIN_DIR" "$NPM_PREFIX"
 step "installing $PKG into $DOT_DIR (no root) — the first time this can take a minute"
 npm install -g --prefix "$NPM_PREFIX" "$DOTRINO_REGISTRY" $SCRIPTS_FLAG "$PKG" < "$STDIN_SRC"
 
-# El nombre del comando lo dice el paquete, no lo adivinamos: así esto vale para
-# cualquier pieza del ecosistema sin cablear nada.
-BINS=$(node -e '
-  const { join } = require("node:path")
-  const fs = require("node:fs")
-  const dir = join(process.argv[1], "lib", "node_modules", process.argv[2])
-  const pkg = JSON.parse(fs.readFileSync(join(dir, "package.json"), "utf8"))
-  const bin = pkg.bin
-  const names = typeof bin === "string" ? [pkg.name.split("/").pop()] : Object.keys(bin || {})
-  process.stdout.write(names.join("\n"))
-' "$NPM_PREFIX" "$PKG_NAME" 2>/dev/null || true)
-
+BINS=$(package_bins "$NPM_PREFIX/lib/node_modules") || exit 1
 if [ -z "$BINS" ]; then
   log "installed, but $PKG_NAME declares no command. Nothing to put in the PATH."
   exit 0

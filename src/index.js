@@ -358,6 +358,8 @@ class DotrinoInstall extends HTMLElement {
 
   connectedCallback () {
     this._unsub = onInstallStateChange(this._onState)
+    // Si se movió en el DOM con el modal abierto, disconnectedCallback quitó el listener.
+    if (this._modalOpen) document.addEventListener('keydown', this._onKey)
     this._checkTwa()
     this._render()
   }
@@ -476,7 +478,12 @@ class DotrinoInstall extends HTMLElement {
 
   /** @param {KeyboardEvent} e */
   _onKey (e) {
-    if (e.key === 'Escape') this._closeModal()
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+    // Sin nada a la vista (p. ej. el host quedó oculto), el Escape es de la capa de abajo.
+    if (!this._modalOpen || this.hidden) return
+    // Lo marca para que quien escuche después (@dotrino/nav) no cierre además otra capa.
+    e.preventDefault()
+    this._closeModal()
   }
 
   /**

@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#00658c">
-<link rel="icon" type="image/svg+xml" href="icon.svg">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg" vite-ignore>
+<link rel="apple-touch-icon" href="icon-192.png" vite-ignore>
 <title>Instalar — pon a andar cualquier herramienta de Dotrino con un comando | Dotrino</title>
 <meta name="description" content="Un comando que deja funcionando cualquier herramienta del ecosistema Dotrino en tu computadora. Si te falta lo necesario, lo baja él, sin permisos de administrador y sin tocar tu sistema. Linux, macOS y Windows." />
 <link rel="canonical" href="https://install.dotrino.com/" />
@@ -39,50 +39,6 @@
   "publisher": { "@type": "Organization", "name": "Dotrino", "url": "https://dotrino.com/" }
 }
 </script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@dotrino/theme@0.1/src/theme.css">
-<style>
-  :root {
-    /* Colores del ecosistema (@dotrino/theme, CONVENCIONES §5). */
-    --accent: var(--dt-accent); --accent2: var(--dt-accent);
-    --bg: var(--dt-bg); --panel: var(--dt-surface); --ink: var(--dt-text); --muted: var(--dt-text-dim);
-    --line: var(--dt-line-soft); --code-bg: var(--dt-surface-2);
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; }
-  body {
-    background: var(--bg);
-    color: var(--ink); font: 16px/1.65 var(--dt-font);
-    -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
-  }
-  a { color: var(--accent); }
-  .wrap { max-width: 820px; margin: 0 auto; padding: 0 20px 90px; }
-  h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.1; letter-spacing: -.02em; margin: 34px 0 14px; }
-  h2 { font-size: 1.35rem; margin: 40px 0 12px; letter-spacing: -.01em; }
-  .lead { font-size: 1.12rem; color: var(--dt-text-dim); margin: 0 0 26px; }
-  .muted { color: var(--muted); }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; margin: 0 0 16px; }
-  .card h3 { margin: 0 0 10px; font-size: 1.02rem; color: var(--accent); }
-  .card p { margin: 0; color: var(--muted); font-size: .96rem; }
-  /* pestañas por sistema: el comando es lo único que cambia entre ellos */
-  .os-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; margin: 0 0 8px; }
-  .os-tabs button { background: transparent; color: var(--muted); border: 0; padding: 9px 20px; font: inherit; font-weight: 700; font-size: .95rem; cursor: pointer; }
-  .os-tabs button.on { background: var(--accent2); color: var(--dt-accent-ink); }
-  .os-hint { color: var(--muted); font-size: .85rem; margin: 0 0 18px; }
-  .codeblock { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 14px; overflow: hidden; }
-  .code-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
-  .copy { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 1rem; }
-  .copy:hover { color: var(--accent); }
-  .codeblock pre { margin: 0; padding: 14px 16px; overflow-x: auto; }
-  .codeblock code { font: .9rem/1.7 var(--dt-font-mono); color: var(--dt-text); white-space: pre; }
-  table { width: 100%; border-collapse: collapse; display: block; overflow-x: auto; }
-  td { padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: .94rem; color: var(--muted); vertical-align: top; }
-  td:first-child { white-space: nowrap; }
-  td code { font: .88rem/1.6 var(--dt-font-mono); color: var(--dt-text); }
-  .look { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; margin: 18px 0; }
-  footer { border-top: 1px solid var(--line); margin-top: 46px; padding: 26px 0 calc(30px + env(safe-area-inset-bottom)); text-align: center; color: var(--muted); font-size: .92rem; }
-  footer a { margin: 0 10px; }
-  [hidden] { display: none !important; }
-</style>
 </head>
 <body>
 
@@ -147,14 +103,14 @@
     <p class="muted" data-i18n="readb">Es sano desconfiar de un comando que baja algo de internet y lo ejecuta —también
       del nuestro—. Son dos archivos cortos y están a la vista:
       <a href="install.sh">install.sh</a> · <a href="install.ps1">install.ps1</a>.
-      También puedes saltártelo del todo: si ya tienes Node, <code>npx -y &lt;paquete&gt;</code> corre la herramienta
-      sin instalar nada (y el propio instalador lo hace así con <code>--run-once</code>).</p>
+      También puedes saltártelo del todo: si ya tienes Node, más abajo está el comando para
+      instalar la herramienta sin él. Y con <code>--run-once</code> el instalador la corre una vez sin instalarla.</p>
   </div>
 
   <h2 data-i18n="h2alt">Sin esto también se puede</h2>
-  <p class="muted" data-i18n="altb">Todo lo del ecosistema se publica en npm. Con Node instalado, cualquier herramienta
-    arranca con <code>npx</code> sin instalar nada. Lo que añade el instalador es conseguirte Node si falta y dejarte
-    el comando puesto, para no repetir el <code>npx</code> cada vez.</p>
+  <p class="muted" data-i18n="altb">Las herramientas del ecosistema se bajan del registro de Dotrino. Con Node
+    instalado, cualquiera se instala así: <code>%VITE_INSTALL_COMMAND%</code>. Lo que añade el instalador es
+    conseguirte Node si falta y dejarte el comando puesto sin permisos de administrador.</p>
 
 </main>
 
@@ -167,11 +123,10 @@
   </p>
 </footer>
 
-<script type="module" src="https://cdn.jsdelivr.net/npm/@dotrino/topbar@0.17/+esm"></script>
-<script type="module" src="https://cdn.jsdelivr.net/npm/@dotrino/support@0.9/src/index.js"></script>
+<script type="module" src="/src/main.js"></script>
 <script>
-/* Bilingüe es/en (CONVENCIONES §9) y comando por sistema. Sin dependencias: es una
-   página de dos archivos, no una app. */
+/* Bilingüe es/en (CONVENCIONES §9) y comando por sistema. Va aquí y no en src/main.js para que
+   el idioma y el comando estén puestos desde el primer momento. */
 const EN = {
   h1: 'A Dotrino tool, with one command',
   lead: 'Copy one line, paste it, done. If your computer is missing something to run it, the command downloads it on its own: it does not ask for admin rights and leaves nothing installed system-wide.',
@@ -189,9 +144,9 @@ const EN = {
   c3t: 'Leaves the command in place',
   c3b: 'And starts the tool. From then on there is nothing to repeat: the command is there to be typed on its own in any terminal. It leaves no services running: each tool decides that, and tells you itself.',
   h2read: 'You can read it before running it',
-  readb: 'Being wary of a command that downloads something from the internet and runs it is healthy —ours included—. They are two short files and they are in plain sight: <a href="install.sh">install.sh</a> · <a href="install.ps1">install.ps1</a>. You can also skip it entirely: if you already have Node, <code>npx -y &lt;package&gt;</code> runs the tool without installing anything (and the installer itself does that with <code>--run-once</code>).',
+  readb: 'Being wary of a command that downloads something from the internet and runs it is healthy —ours included—. They are two short files and they are in plain sight: <a href="install.sh">install.sh</a> · <a href="install.ps1">install.ps1</a>. You can also skip it entirely: if you already have Node, the command to install the tool without it is further down. And with <code>--run-once</code> the installer runs it once without installing it.',
   h2alt: 'You can do without this',
-  altb: 'Everything in the ecosystem is published on npm. With Node installed, any tool starts with <code>npx</code> without installing anything. What the installer adds is getting you Node if it is missing and leaving the command in place, so you do not repeat the <code>npx</code> every time.',
+  altb: 'The ecosystem tools are downloaded from the Dotrino registry. With Node installed, any of them installs like this: <code>%VITE_INSTALL_COMMAND%</code>. What the installer adds is getting you Node if it is missing and leaving the command in place without admin rights.',
   foot: 'Part of the Dotrino ecosystem. Your data, in your place, under your rules.'
 }
 const PKG = '@dotrino/vaultd'
